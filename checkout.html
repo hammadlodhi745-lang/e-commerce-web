@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checkout | Gen Z Store</title>
+    <link rel="stylesheet" href="./style.css">
+    <style>
+        .checkout-layout{display:grid;grid-template-columns:1fr 380px;gap:30px;padding:60px 5%}.checkout-form,.checkout-summary{border:1px solid var(--line);padding:28px}
+        .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.form-grid label{display:block;font-size:12px;font-weight:800}.form-grid label.full{grid-column:1/-1}.form-grid input,.form-grid textarea{width:100%;border:1px solid var(--line);padding:13px;margin-top:7px}.form-grid textarea{min-height:90px;resize:vertical}
+        .payment-option{border:1px solid var(--ink);padding:14px;margin:18px 0}.place-order{width:100%;border:0;background:var(--ink);color:#fff;padding:16px;font-weight:800;cursor:pointer}.place-order:disabled{opacity:.6}
+        .confirmation{border:1px solid var(--line);padding:40px;text-align:center}.checkout-error{color:#a30039;font-size:12px;min-height:18px;margin-top:10px}
+        @media(max-width:900px){.checkout-layout{grid-template-columns:1fr}.checkout-summary{position:static}}
+        @media(max-width:560px){.checkout-layout{padding:40px 16px}.form-grid{grid-template-columns:1fr}.form-grid label.full{grid-column:auto}}
+    </style>
+</head>
+<body>
+    <nav class="main-navbar"><a class="brand" href="./index.html"><img src="./logo.jpg.jpeg" alt="Gen Z Store"></a><div class="nav-actions"><a class="bag-button" href="./cart.html">Bag <span id="bagCount">0</span></a></div></nav>
+    <main class="checkout-layout" id="checkoutLayout">
+        <form class="checkout-form" id="checkoutForm">
+            <p class="eyebrow">Secure checkout</p><h2>Delivery information</h2>
+            <div class="form-grid">
+                <label class="full">Full name<input name="fullName" required autocomplete="name"></label>
+                <label>Email<input name="email" type="email" required autocomplete="email"></label>
+                <label>Phone number<input name="phone" type="tel" required autocomplete="tel"></label>
+                <label>City<input name="city" required autocomplete="address-level2"></label>
+                <label>Postal code<input name="postalCode" autocomplete="postal-code"></label>
+                <label class="full">Complete address<textarea name="address" required autocomplete="street-address"></textarea></label>
+                <label class="full">Additional instructions<textarea name="instructions"></textarea></label>
+            </div>
+            <div class="payment-option"><strong>Cash on Delivery</strong><p>Pay when your order arrives.</p></div>
+            <button class="place-order" id="placeOrder" type="submit">Place order</button>
+            <p class="checkout-error" id="checkoutError"></p>
+        </form>
+        <aside class="checkout-summary" id="checkoutSummary"></aside>
+    </main>
+    <script src="./catalog.js"></script><script src="./script.js"></script>
+    <script type="module" src="./checkout.js"></script>
+</body>
+</html>

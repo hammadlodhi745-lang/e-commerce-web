@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Account | Gen Z Store</title>
+    <link rel="stylesheet" href="./style.css">
+    <style>
+        .auth-wrap{min-height:calc(100vh - 82px);display:grid;place-items:center;padding:40px 16px;background:linear-gradient(135deg,#f2efff,#fff4fa)}
+        .auth-card{width:min(440px,100%);background:#fff;border:1px solid var(--line);padding:32px}
+        .auth-card h1{font-family:"Space Grotesk";font-size:38px;text-transform:uppercase;margin-bottom:20px}
+        .auth-card label{display:block;font-size:12px;font-weight:800;margin-top:14px}
+        .auth-card input{width:100%;border:1px solid var(--line);padding:14px;margin-top:7px}
+        .auth-card button{width:100%;margin-top:18px;border:0;background:var(--ink);color:#fff;padding:14px;font-weight:800;cursor:pointer}
+        .auth-tabs{display:flex;border-bottom:1px solid var(--line);margin-bottom:20px}.auth-tabs button{width:50%;background:#fff;color:var(--ink);border:0;border-bottom:3px solid transparent}.auth-tabs button.active{border-bottom-color:var(--violet)}
+        .auth-message{min-height:20px;margin-top:12px;color:#a30039;font-size:12px}
+    </style>
+</head>
+<body>
+    <nav class="main-navbar"><a class="brand" href="./index.html"><img src="./logo.jpg.jpeg" alt="Gen Z Store"></a><div class="nav-actions"><a class="bag-button" href="./cart.html">Bag <span id="bagCount">0</span></a></div></nav>
+    <main class="auth-wrap">
+        <div class="auth-card">
+            <div class="auth-tabs"><button id="loginTab" class="active" type="button">Login</button><button id="signupTab" type="button">Sign up</button></div>
+            <h1 id="authTitle">Welcome back</h1>
+            <form id="authForm">
+                <div id="nameField" hidden><label for="fullName">Full name</label><input id="fullName" type="text" autocomplete="name"></div>
+                <label for="email">Email</label><input id="email" type="email" autocomplete="email" required>
+                <label for="password">Password</label><input id="password" type="password" minlength="6" autocomplete="current-password" required>
+                <button id="authSubmit" type="submit">Login</button>
+            </form>
+            <button id="forgotPassword" type="button" style="background:#fff;color:var(--ink);border:1px solid var(--line)">Forgot password</button>
+            <p class="auth-message" id="authMessage"></p>
+        </div>
+    </main>
+    <script src="./catalog.js"></script><script src="./script.js"></script>
+    <script type="module" src="./auth.js"></script>
+</body>
+</html>

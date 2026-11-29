@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard | Gen Z Store</title>
+    <link rel="stylesheet" href="./style.css">
+    <style>
+        .admin-shell{display:grid;grid-template-columns:220px 1fr;min-height:100vh}.admin-sidebar{background:var(--ink);color:#fff;padding:28px}.admin-sidebar a{display:block;color:#cfcbd8;text-decoration:none;margin:18px 0}.admin-main{padding:35px 4%}.stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.stat-card{border:1px solid var(--line);padding:20px}.stat-card strong{display:block;font-size:28px;margin-top:8px}.admin-table{width:100%;border-collapse:collapse;margin-top:25px}.admin-table th,.admin-table td{text-align:left;border-bottom:1px solid var(--line);padding:12px;font-size:12px}.admin-table select{padding:8px}.admin-access{min-height:70vh;display:grid;place-items:center;text-align:center}
+        @media(max-width:900px){.admin-shell{grid-template-columns:1fr}.admin-sidebar{display:flex;gap:16px}.stats-grid{grid-template-columns:1fr 1fr}.admin-table{display:block;overflow-x:auto}}
+    </style>
+</head>
+<body>
+    <main id="adminApp"><div class="admin-access"><div><p class="eyebrow">Administrator only</p><h2>Checking access...</h2></div></div></main>
+    <script type="module" src="./admin.js"></script>
+</body>
+</html>

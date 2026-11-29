@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Your Bag | Gen Z Store</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+    <div class="announcement">Secure checkout <span>•</span> Cash on delivery available</div>
+    <nav class="main-navbar"><a class="brand" href="./index.html"><img src="./logo.jpg.jpeg" alt="Gen Z Store"></a><div class="nav-links"><a href="./index.html">Home</a><a href="./shop.html">Continue shopping</a></div><div class="nav-actions"><a class="bag-button" href="./cart.html">Bag <span id="bagCount">0</span></a></div></nav>
+    <main class="products-section">
+        <div class="section-heading"><div><p class="eyebrow">Your selection</p><h2>Shopping bag</h2></div></div>
+        <div class="cart-layout">
+            <div id="cartItems"></div>
+            <aside class="cart-summary" id="cartSummary"></aside>
+        </div>
+    </main>
+    <footer><div class="footer-bottom"><p>© 2026 Gen Z Store</p><p>Pakistan · PKR</p></div></footer>
+    <script src="./catalog.js"></script>
+    <script src="./script.js"></script>
+    <script>
+        function renderCart() {
+            const cart = getCart();
+            const container = document.querySelector("#cartItems");
+            const summary = document.querySelector("#cartSummary");
+            if (!cart.length) {
+                container.innerHTML = '<div class="catalog-empty"><h3>Your bag is empty</h3><p>Explore the latest streetwear collection.</p><br><a class="primary-button" href="./shop.html">Shop now</a></div>';
+                summary.innerHTML = "";
+                updateBagCount();
+                return;
+            }
+            let subtotal = 0;
+            container.innerHTML = cart.map((item) => {
+                const product = window.GenZCatalog.find((entry) => entry.id === item.productId);
+                if (!product) return "";
+                subtotal += product.discountPrice * item.quantity;
+                return `<article class="cart-item">
+                    <img src="${product.image}" alt="${product.name}">
+                    <div><h3>${product.name}</h3><p>${item.size} / ${item.color}</p><p>${formatPKR(product.discountPrice)} each</p>
+                    <div class="qty-control"><button type="button" data-minus="${item.key}" aria-label="Decrease quantity">−</button><span>${item.quantity}</span><button type="button" data-plus="${item.key}" aria-label="Increase quantity">+</button></div></div>
+                    <button class="remove-button" type="button" data-remove="${item.key}">Remove</button>
+                </article>`;
+            }).join("");
+
+            const shipping = subtotal >= 5000 ? 0 : 250;
+            summary.innerHTML = `<h3>Order summary</h3><div class="summary-row"><span>Subtotal</span><strong>${formatPKR(subtotal)}</strong></div><div class="summary-row"><span>Shipping</span><strong>${shipping === 0 ? "Free" : formatPKR(shipping)}</strong></div><div class="summary-row summary-total"><span>Grand total</span><strong>${formatPKR(subtotal + shipping)}</strong></div><a href="./checkout.html"><button class="checkout-button" type="button">Proceed to checkout</button></a>`;
+
+            document.querySelectorAll("[data-minus]").forEach((button) => button.addEventListener("click", () => changeQuantity(button.dataset.minus, -1)));
+            document.querySelectorAll("[data-plus]").forEach((button) => button.addEventListener("click", () => changeQuantity(button.dataset.plus, 1)));
+            document.querySelectorAll("[data-remove]").forEach((button) => button.addEventListener("click", () => {
+                saveCart(getCart().filter((item) => item.key !== button.dataset.remove));
+                renderCart();
+            }));
+        }
+        function changeQuantity(key, delta) {
+            const cart = getCart();
+            const item = cart.find((entry) => entry.key === key);
+            if (!item) return;
+            const product = window.GenZCatalog.find((entry) => entry.id === item.productId);
+            item.quantity += delta;
+            if (item.quantity < 1) item.quantity = 1;
+            if (product) item.quantity = Math.min(item.quantity, product.stock);
+            saveCart(cart);
+            renderCart();
+        }
+        renderCart();
+    </script>
+</body>
+</html>

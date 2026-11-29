@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Product | Gen Z Store</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./style.css">
+    <style>
+        .product-detail { display:grid; grid-template-columns:1fr 1fr; gap:50px; padding:60px 5%; }
+        .detail-gallery { background:var(--paper); border:1px solid var(--line); min-height:620px; }
+        .detail-gallery img { width:100%; height:620px; object-fit:cover; }
+        .detail-copy h1 { font-family:"Space Grotesk"; font-size:48px; letter-spacing:-3px; text-transform:uppercase; }
+        .detail-description { color:var(--muted); line-height:1.8; margin:20px 0; }
+        .detail-price { font-size:24px; font-weight:800; margin-bottom:24px; }
+        .option-group { margin:18px 0; }
+        .option-group label { display:block; font-size:12px; font-weight:800; margin-bottom:9px; text-transform:uppercase; }
+        .option-values { display:flex; flex-wrap:wrap; gap:8px; }
+        .option-values button { min-width:48px; height:42px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+        .option-values button.selected { border-color:var(--ink); background:var(--ink); color:#fff; }
+        .detail-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:24px; }
+        .detail-actions button { min-height:52px; border:1px solid var(--ink); font-weight:800; cursor:pointer; }
+        .detail-actions .primary { background:var(--ink); color:#fff; }
+        .detail-actions .secondary { background:#fff; }
+        @media(max-width:900px){ .product-detail{grid-template-columns:1fr;gap:25px}.detail-gallery,.detail-gallery img{min-height:480px;height:480px}.detail-copy h1{font-size:38px}}
+    </style>
+</head>
+<body>
+    <div class="announcement">New drop live <span>•</span> Free shipping over Rs. 5,000</div>
+    <nav class="main-navbar"><a class="brand" href="./index.html"><img src="./logo.jpg.jpeg" alt="Gen Z Store"></a><div class="nav-links" id="navLinks"><a href="./index.html">Home</a><a href="./shop.html">Shop</a></div><div class="nav-actions"><a class="bag-button" href="./cart.html">Bag <span id="bagCount">0</span></a></div></nav>
+    <main><div id="productDetail"></div></main>
+    <footer><div class="footer-bottom"><p>© 2026 Gen Z Store</p><p>Pakistan · PKR</p></div></footer>
+    <script src="./catalog.js"></script>
+    <script src="./script.js"></script>
+    <script>
+        const id = new URLSearchParams(window.location.search).get("id");
+        const product = window.GenZCatalog.find((item) => item.id === id);
+        const detail = document.querySelector("#productDetail");
+        if (!product) {
+            detail.innerHTML = '<div class="catalog-empty"><h2>Product not found</h2><a class="primary-button" href="./shop.html">Back to shop</a></div>';
+        } else {
+            document.title = `${product.name} | Gen Z Store`;
+            detail.innerHTML = `
+                <section class="product-detail">
+                    <div class="detail-gallery"><img src="${product.image}" alt="${product.name}"></div>
+                    <div class="detail-copy">
+                        <p class="eyebrow">${product.category} · ${product.id}</p>
+                        <h1>${product.name}</h1>
+                        <p class="detail-description">${product.description}</p>
+                        <div class="detail-price">${product.discountPrice < product.price ? `<span class="old-price">${formatPKR(product.price)}</span>` : ""}${formatPKR(product.discountPrice)}</div>
+                        <div class="option-group"><label>Size</label><div class="option-values" id="sizeOptions">${product.sizes.map((size,index) => `<button type="button" class="${index === 0 ? "selected" : ""}" data-option="size">${size}</button>`).join("")}</div></div>
+                        <div class="option-group"><label>Color</label><div class="option-values" id="colorOptions">${product.colors.map((color,index) => `<button type="button" class="${index === 0 ? "selected" : ""}" data-option="color">${color}</button>`).join("")}</div></div>
+                        <p>${product.stock > 0 ? `${product.stock} available` : "Currently unavailable"}</p>
+                        <div class="detail-actions"><button class="primary" id="addDetail" type="button">Add to bag</button><button class="secondary" id="buyNow" type="button">Buy now</button></div>
+                    </div>
+                </section>`;
+
+            document.querySelectorAll(".option-values").forEach((group) => {
+                group.addEventListener("click", (event) => {
+                    if (!event.target.matches("button")) return;
+                    group.querySelectorAll("button").forEach((button) => button.classList.remove("selected"));
+                    event.target.classList.add("selected");
+                });
+            });
+            document.querySelector("#addDetail").addEventListener("click", () => {
+                const size = document.querySelector("#sizeOptions .selected").textContent;
+                const color = document.querySelector("#colorOptions .selected").textContent;
+                addToCart(product.id, size, color);
+            });
+            document.querySelector("#buyNow").addEventListener("click", () => {
+                const size = document.querySelector("#sizeOptions .selected").textContent;
+                const color = document.querySelector("#colorOptions .selected").textContent;
+                addToCart(product.id, size, color);
+                window.location.href = "./cart.html";
+            });
+        }
+    </script>
+</body>
+</html>

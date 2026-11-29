@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shop | Gen Z Store</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+    <div class="announcement">New drop live <span>•</span> Free shipping over Rs. 5,000</div>
+    <nav class="main-navbar">
+        <a class="brand" href="./index.html"><img src="./logo.jpg.jpeg" alt="Gen Z Store"></a>
+        <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="navLinks">Menu</button>
+        <div class="nav-links" id="navLinks">
+            <a href="./index.html">Home</a><a href="./shop.html">Shop</a>
+            <a href="./shop.html?category=Hoodies">Hoodies</a><a href="./shop.html?category=T-Shirts">T-Shirts</a><a href="./shop.html?category=Trousers">Trousers</a>
+        </div>
+        <div class="nav-actions"><a class="bag-button" href="./cart.html">Bag <span id="bagCount">0</span></a></div>
+    </nav>
+    <main>
+        <section class="products-section">
+            <div class="section-heading"><div><p class="eyebrow">The collection</p><h2 id="shopTitle">Shop all</h2></div></div>
+            <div class="shop-toolbar">
+                <input id="shopSearch" type="search" placeholder="Search products">
+                <select id="categoryFilter"><option value="">All categories</option><option>Hoodies</option><option>T-Shirts</option><option>Trousers</option></select>
+                <select id="sizeFilter"><option value="">All sizes</option><option>S</option><option>M</option><option>L</option><option>XL</option><option>XXL</option></select>
+                <select id="sortFilter"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="newest">Newest</option></select>
+            </div>
+            <div class="product-grid" id="catalogGrid" aria-live="polite"></div>
+        </section>
+    </main>
+    <footer><div class="footer-bottom"><p>© 2026 Gen Z Store</p><p>Pakistan · PKR</p></div></footer>
+    <script src="./catalog.js"></script>
+    <script src="./script.js"></script>
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const grid = document.querySelector("#catalogGrid");
+        const search = document.querySelector("#shopSearch");
+        const category = document.querySelector("#categoryFilter");
+        const size = document.querySelector("#sizeFilter");
+        const sort = document.querySelector("#sortFilter");
+
+        search.value = params.get("q") || "";
+        category.value = params.get("category") || "";
+
+        function renderCatalog() {
+            let result = window.GenZCatalog.filter((product) => product.status === "active");
+            const term = search.value.trim().toLowerCase();
+            if (term) result = result.filter((product) => `${product.name} ${product.description} ${product.category}`.toLowerCase().includes(term));
+            if (category.value) result = result.filter((product) => product.category === category.value);
+            if (size.value) result = result.filter((product) => product.sizes.includes(size.value));
+
+            if (sort.value === "price-low") result.sort((a,b) => a.discountPrice - b.discountPrice);
+            if (sort.value === "price-high") result.sort((a,b) => b.discountPrice - a.discountPrice);
+            if (sort.value === "featured") result.sort((a,b) => Number(b.featured) - Number(a.featured));
+
+            document.querySelector("#shopTitle").textContent = category.value || (term ? "Search results" : "Shop all");
+            grid.innerHTML = result.length ? result.map(productCard).join("") : '<div class="catalog-empty"><h3>No products found</h3><p>Try another category or search term.</p></div>';
+        }
+
+        [search, category, size, sort].forEach((control) => control.addEventListener("input", renderCatalog));
+        renderCatalog();
+    </script>
+</body>
+</html>

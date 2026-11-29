@@ -1,0 +1,16 @@
+{
+  "name": "gen-z-store",
+  "private": true,
+  "scripts": {
+    "start": "npx http-server -p 4173 -c-1",
+    "seed:products": "node scripts/seed-products.js",
+    "set-admin": "node scripts/set-admin.js",
+    "deploy": "firebase deploy"
+  },
+  "devDependencies": {
+    "firebase-tools": "^14.0.0"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.4.0"
+  }
+}
