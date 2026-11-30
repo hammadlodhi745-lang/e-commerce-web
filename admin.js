@@ -1,7 +1,8 @@
 import { auth } from "./firebase-config.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import { db } from "./firebase-config.js";
-import { collection, getDocs, doc, updateDoc } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+import { db, functions } from "./firebase-config.js";
+import { httpsCallable } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-functions.js";
+import { collection, getDocs } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 onAuthStateChanged(auth, async (user) => {
     if (!user) {
@@ -17,7 +18,7 @@ onAuthStateChanged(auth, async (user) => {
     document.querySelector("#adminApp").innerHTML = `
         <div class="admin-shell">
             <aside class="admin-sidebar"><h2>Gen Z Admin</h2><a href="./admin.html">Dashboard</a><a href="./shop.html" target="_blank">View store</a><a href="./index.html">Home</a></aside>
-            <section class="admin-main"><p class="eyebrow">Store overview</p><h1>Dashboard</h1><div class="stats-grid" id="statsGrid"></div><h2 style="margin-top:35px">Orders</h2><table class="admin-table"><thead><tr><th>Order ID</th><th>Customer</th><th>Total</th><th>Status</th><th>Date</th></tr></thead><tbody id="orderRows"></tbody></table></section>
+            <section class="admin-main"><p class="eyebrow">Store overview</p><h1>Dashboard</h1><div class="stats-grid" id="statsGrid"></div><h2 style="margin-top:35px">Orders</h2><p id="adminFeedback" role="status" aria-live="polite"></p><table class="admin-table"><thead><tr><th>Order ID</th><th>Customer</th><th>Total</th><th>Status</th><th>Date</th></tr></thead><tbody id="orderRows"></tbody></table></section>
         </div>`;
 
     const [productsSnap, ordersSnap] = await Promise.all([getDocs(collection(db, "products")), getDocs(collection(db, "orders"))]);
@@ -32,12 +33,44 @@ onAuthStateChanged(auth, async (user) => {
         <article class="stat-card"><span>Pending orders</span><strong>${pending}</strong></article>
         <article class="stat-card"><span>Delivered / Revenue</span><strong>${delivered} / Rs. ${revenue.toLocaleString("en-PK")}</strong></article>`;
 
-    document.querySelector("#orderRows").innerHTML = orders.map((order) => `
-        <tr><td>${order.orderId || order.id}</td><td>${order.customer?.fullName || "-"}</td><td>Rs. ${Number(order.finalTotal || 0).toLocaleString("en-PK")}</td>
-        <td><select data-status="${order.id}">${["Pending","Confirmed","Processing","Shipped","Delivered","Cancelled"].map((status) => `<option ${order.status === status ? "selected" : ""}>${status}</option>`).join("")}</select></td>
-        <td>${order.createdAt?.toDate ? order.createdAt.toDate().toLocaleDateString() : "-"}</td></tr>`).join("");
-
-    document.querySelectorAll("[data-status]").forEach((select) => select.addEventListener("change", async () => {
-        await updateDoc(doc(db, "orders", select.dataset.status), { status: select.value });
-    }));
+    const statuses = ["Pending", "Confirmed", "Processing", "Shipped", "Delivered", "Cancelled"];
+    const orderRows = document.querySelector("#orderRows");
+    const updateOrderStatus = httpsCallable(functions, "updateOrderStatus");
+    orders.forEach((order) => {
+        const row = document.createElement("tr");
+        const orderIdCell = document.createElement("td");
+        orderIdCell.textContent = order.orderId || order.id;
+        const customerCell = document.createElement("td");
+        customerCell.textContent = typeof order.customer?.fullName === "string" ? order.customer.fullName : "-";
+        const totalCell = document.createElement("td");
+        const total = Number(order.finalTotal);
+        totalCell.textContent = Number.isFinite(total) ? `Rs. ${total.toLocaleString("en-PK")}` : "-";
+        const statusCell = document.createElement("td");
+        const statusSelect = document.createElement("select");
+        statusSelect.dataset.orderId = order.id;
+        statuses.forEach((status) => {
+            const option = document.createElement("option");
+            option.value = status;
+            option.textContent = status;
+            statusSelect.append(option);
+        });
+        statusSelect.value = statuses.includes(order.status) ? order.status : "";
+        let savedStatus = statusSelect.value;
+        statusSelect.addEventListener("change", async () => {
+            const feedback = document.querySelector("#adminFeedback");
+            try {
+                await updateOrderStatus({ orderId: statusSelect.dataset.orderId, status: statusSelect.value });
+                savedStatus = statusSelect.value;
+                feedback.textContent = "";
+            } catch (error) {
+                statusSelect.value = savedStatus;
+                feedback.textContent = `Unable to update order status: ${error.message}`;
+            }
+        });
+        statusCell.append(statusSelect);
+        const dateCell = document.createElement("td");
+        dateCell.textContent = order.createdAt?.toDate ? order.createdAt.toDate().toLocaleDateString() : "-";
+        row.append(orderIdCell, customerCell, totalCell, statusCell, dateCell);
+        orderRows.append(row);
+    });
 });

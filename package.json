@@ -5,9 +5,13 @@
     "start": "npx http-server -p 4173 -c-1",
     "seed:products": "node scripts/seed-products.js",
     "set-admin": "node scripts/set-admin.js",
-    "deploy": "firebase deploy"
+    "deploy": "node scripts/deploy.js",
+    "test": "npm run test:security",
+    "test:security": "firebase emulators:exec --project demo-genz-security --only firestore,storage \"node --test tests/security.test.js\""
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase": "^13.4.0",
     "firebase-tools": "^14.0.0"
   },
   "dependencies": {

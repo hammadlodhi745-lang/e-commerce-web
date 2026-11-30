@@ -2,7 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function isAdmin() { return signedIn() && request.auth.token.admin == true; }
+    function isAdmin() { return signedIn() && request.auth.token.get('admin', false) == true; }
 
     match /products/{productId} {
       allow read: if true;
@@ -22,9 +22,18 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
       allow create: if signedIn() && request.auth.uid == userId
-                    && !request.resource.data.keys().hasAny(['role', 'admin']);
+                    && request.resource.data.keys().hasOnly(['uid', 'fullName', 'email', 'role', 'createdAt'])
+                    && request.resource.data.keys().hasAll(['uid', 'fullName', 'email', 'role', 'createdAt'])
+                    && request.resource.data.uid == userId
+                    && request.resource.data.role == 'customer'
+                    && request.resource.data.fullName is string
+                    && request.resource.data.fullName.size() <= 100
+                    && request.resource.data.email is string
+                    && request.resource.data.email.size() <= 254;
       allow update: if signedIn() && request.auth.uid == userId
-                    && request.resource.data.role == resource.data.role;
+                    && request.resource.data.role == resource.data.role
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                       .hasOnly(['fullName', 'email', 'updatedAt']);
       allow delete: if isAdmin();
     }
 
@@ -36,6 +45,14 @@ service cloud.firestore {
       allow read: if isAdmin()
                   || (signedIn() && resource.data.customerId == request.auth.uid);
       allow create, update, delete: if false;
+    }
+
+    match /idempotency/{key} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

@@ -28,22 +28,40 @@ if (!cart.length) {
 
         const form = new FormData(event.currentTarget);
         const customer = Object.fromEntries(form.entries());
+        const orderRequest = {
+            items: cart.map((item) => ({
+                productId: item.productId,
+                size: item.size,
+                color: item.color,
+                quantity: item.quantity
+            })),
+            customer,
+            paymentMethod: "Cash on Delivery"
+        };
+        const fingerprint = JSON.stringify(orderRequest);
+        let idempotencyKey;
+        try {
+            const previousRequest = JSON.parse(sessionStorage.getItem("gzs_order_key") || "null");
+            if (previousRequest?.fingerprint === fingerprint
+                && typeof previousRequest.key === "string"
+                && /^[a-zA-Z0-9-]{16,80}$/.test(previousRequest.key)) {
+                idempotencyKey = previousRequest.key;
+            }
+        } catch {
+            // Replace invalid or legacy session data with a fresh request key.
+        }
+        if (!idempotencyKey) idempotencyKey = crypto.randomUUID();
+
         try {
             const createOrder = httpsCallable(functions, "createOrder");
-            const result = await createOrder({
-                items: cart.map((item) => ({
-                    productId: item.productId,
-                    size: item.size,
-                    color: item.color,
-                    quantity: item.quantity
-                })),
-                customer,
-                paymentMethod: "Cash on Delivery",
-                idempotencyKey: sessionStorage.getItem("gzs_order_key") || crypto.randomUUID()
-            });
-            sessionStorage.setItem("gzs_order_key", result.data.idempotencyKey);
+            sessionStorage.setItem("gzs_order_key", JSON.stringify({ fingerprint, key: idempotencyKey }));
+            const result = await createOrder({ ...orderRequest, idempotencyKey });
+            sessionStorage.removeItem("gzs_order_key");
             saveCart([]);
-            document.querySelector("#checkoutLayout").innerHTML = `<div class="confirmation"><p class="eyebrow">Order confirmed</p><h2>Thank you, ${customer.fullName}.</h2><p>Order ID: <strong>${result.data.orderId}</strong></p><br><p>Status: Pending</p><br><a class="primary-button" href="./account.html">Track order</a></div>`;
+            const layout = document.querySelector("#checkoutLayout");
+            layout.innerHTML = '<div class="confirmation"><p class="eyebrow">Order confirmed</p><h2 id="confirmationName"></h2><p>Order ID: <strong id="confirmationOrderId"></strong></p><br><p>Status: Pending</p><br><a class="primary-button" href="./account.html">Track order</a></div>';
+            layout.querySelector("#confirmationName").textContent = `Thank you, ${customer.fullName}.`;
+            layout.querySelector("#confirmationOrderId").textContent = result.data.orderId;
         } catch (requestError) {
             error.textContent = requestError.message || "Could not place the order. Please try again.";
             button.disabled = false;

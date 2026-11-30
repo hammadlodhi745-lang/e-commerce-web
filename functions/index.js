@@ -1,3 +1,4 @@
+const { createHash } = require("node:crypto");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { initializeApp, getApps } = require("firebase-admin/app");
 const { getFirestore, FieldValue } = require("firebase-admin/firestore");
@@ -6,63 +7,161 @@ if (!getApps().length) initializeApp();
 const db = getFirestore();
 
 const validStatuses = new Set(["Pending", "Confirmed", "Processing", "Shipped", "Delivered", "Cancelled"]);
+const maxQuantityPerProduct = 20;
+
+function invalidArgument(message) {
+    throw new HttpsError("invalid-argument", message);
+}
+
+function normalizeCustomer(customer) {
+    if (!customer || typeof customer !== "object" || Array.isArray(customer)) {
+        invalidArgument("Complete customer information is required.");
+    }
+
+    const limits = { fullName: 100, email: 254, phone: 30, city: 100, address: 500 };
+    const normalized = {};
+    for (const [field, maxLength] of Object.entries(limits)) {
+        const value = customer[field];
+        if (typeof value !== "string") invalidArgument("Complete customer information is required.");
+        const trimmed = value.trim();
+        if (!trimmed || trimmed.length > maxLength || /[\u0000-\u001f\u007f]/.test(trimmed)) {
+            invalidArgument(`Invalid customer ${field}.`);
+        }
+        normalized[field] = trimmed;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized.email)) {
+        invalidArgument("Invalid customer email.");
+    }
+    if (!/^[+0-9(). -]{7,30}$/.test(normalized.phone)) {
+        invalidArgument("Invalid customer phone.");
+    }
+    return normalized;
+}
+
+function normalizeItems(items) {
+    if (!Array.isArray(items) || items.length === 0 || items.length > 30) {
+        invalidArgument("Invalid cart items.");
+    }
+
+    const variants = new Map();
+    const productQuantities = new Map();
+    for (const item of items) {
+        if (!item || typeof item !== "object" || Array.isArray(item)
+            || typeof item.productId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(item.productId)
+            || typeof item.size !== "string" || item.size.length < 1 || item.size.length > 64
+            || typeof item.color !== "string" || item.color.length < 1 || item.color.length > 64
+            || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > maxQuantityPerProduct) {
+            invalidArgument("Invalid cart item.");
+        }
+
+        const productQuantity = (productQuantities.get(item.productId) || 0) + item.quantity;
+        if (productQuantity > maxQuantityPerProduct) {
+            invalidArgument("The total quantity for a product cannot exceed 20.");
+        }
+        productQuantities.set(item.productId, productQuantity);
+
+        const key = JSON.stringify([item.productId, item.size, item.color]);
+        const existing = variants.get(key);
+        if (existing) {
+            existing.quantity += item.quantity;
+        } else {
+            variants.set(key, {
+                productId: item.productId,
+                size: item.size,
+                color: item.color,
+                quantity: item.quantity
+            });
+        }
+    }
+
+    return {
+        items: [...variants.values()],
+        productQuantities,
+        fingerprintItems: [...variants.values()].sort((a, b) =>
+            a.productId.localeCompare(b.productId)
+            || a.size.localeCompare(b.size)
+            || a.color.localeCompare(b.color))
+    };
+}
+
+function fingerprintOrder(customer, items, paymentMethod) {
+    const canonical = JSON.stringify({ customer, items, paymentMethod });
+    return createHash("sha256").update(canonical).digest("hex");
+}
 
 exports.createOrder = onCall({ region: "us-central1" }, async (request) => {
-    if (!request.data) throw new HttpsError("invalid-argument", "Order data is required.");
+    if (!request.data || typeof request.data !== "object" || Array.isArray(request.data)) {
+        invalidArgument("Order data is required.");
+    }
 
-    const { items, customer, paymentMethod, idempotencyKey } = request.data;
-    if (!Array.isArray(items) || items.length === 0 || items.length > 30) {
-        throw new HttpsError("invalid-argument", "Invalid cart items.");
-    }
-    if (!customer || typeof customer.fullName !== "string" || typeof customer.email !== "string"
-        || typeof customer.phone !== "string" || typeof customer.city !== "string"
-        || typeof customer.address !== "string") {
-        throw new HttpsError("invalid-argument", "Complete customer information is required.");
-    }
+    const customer = normalizeCustomer(request.data.customer);
+    const { items, productQuantities, fingerprintItems } = normalizeItems(request.data.items);
+    const { paymentMethod, idempotencyKey } = request.data;
     if (paymentMethod !== "Cash on Delivery") {
-        throw new HttpsError("invalid-argument", "Unsupported payment method.");
+        invalidArgument("Unsupported payment method.");
     }
     if (typeof idempotencyKey !== "string" || !/^[a-zA-Z0-9-]{16,80}$/.test(idempotencyKey)) {
-        throw new HttpsError("invalid-argument", "Invalid idempotency key.");
+        invalidArgument("Invalid idempotency key.");
     }
+
+    const customerId = request.auth?.uid || null;
+    const fingerprint = fingerprintOrder(customer, fingerprintItems, paymentMethod);
 
     return db.runTransaction(async (transaction) => {
         const idempotencyRef = db.collection("idempotency").doc(idempotencyKey);
         const existing = await transaction.get(idempotencyRef);
         if (existing.exists) {
-            return { orderId: existing.data().orderId, idempotencyKey };
+            const record = existing.data();
+            if (record.customerId !== customerId || record.fingerprint !== fingerprint) {
+                throw new HttpsError("already-exists", "This order request key has already been used.");
+            }
+            return { orderId: record.orderId };
         }
 
-        const productRefs = items.map((item) => db.collection("products").doc(item.productId));
+        const productIds = [...productQuantities.keys()];
+        const productRefs = productIds.map((productId) => db.collection("products").doc(productId));
         const productSnapshots = await Promise.all(productRefs.map((ref) => transaction.get(ref)));
-        const normalizedItems = [];
-        let subtotal = 0;
+        const products = new Map();
 
-        for (let index = 0; index < items.length; index++) {
-            const item = items[index];
+        for (let index = 0; index < productIds.length; index++) {
             const productSnap = productSnapshots[index];
             if (!productSnap.exists) throw new HttpsError("not-found", "A product is no longer available.");
 
             const product = productSnap.data();
-            if (product.status !== "active") throw new HttpsError("failed-precondition", "A product is unavailable.");
-            if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 20) {
-                throw new HttpsError("invalid-argument", "Invalid product quantity.");
+            const productId = productIds[index];
+            const quantity = productQuantities.get(productId);
+            if (product.status !== "active") {
+                throw new HttpsError("failed-precondition", "A product is unavailable.");
             }
-            if (!Array.isArray(product.sizes) || !product.sizes.includes(item.size)
-                || !Array.isArray(product.colors) || !product.colors.includes(item.color)) {
+            if (!Array.isArray(product.sizes) || !Array.isArray(product.colors)) {
+                throw new HttpsError("failed-precondition", "A product has invalid options.");
+            }
+            if (!Number.isSafeInteger(product.stock) || product.stock < quantity) {
+                throw new HttpsError("failed-precondition", `${product.name || "A product"} has insufficient stock.`);
+            }
+
+            const price = product.discountPrice;
+            if (!Number.isSafeInteger(product.price) || product.price < 1
+                || !Number.isSafeInteger(price) || price < 1 || price > product.price) {
+                throw new HttpsError("failed-precondition", "A product has an invalid price.");
+            }
+            products.set(productId, { product, price, ref: productRefs[index] });
+        }
+
+        const normalizedItems = [];
+        let subtotal = 0;
+        for (const item of items) {
+            const { product, price } = products.get(item.productId);
+            if (!product.sizes.includes(item.size) || !product.colors.includes(item.color)) {
                 throw new HttpsError("failed-precondition", "Selected size or color is unavailable.");
             }
 
-            const stock = Number(product.stock);
-            const price = Number(product.discountPrice);
-            if (!Number.isInteger(stock) || stock < item.quantity) {
-                throw new HttpsError("failed-precondition", `${product.name} has insufficient stock.`);
+            const lineTotal = price * item.quantity;
+            if (!Number.isSafeInteger(lineTotal) || !Number.isSafeInteger(subtotal + lineTotal)) {
+                throw new HttpsError("failed-precondition", "The order total is invalid.");
             }
-            if (!Number.isInteger(price) || price < 1) {
-                throw new HttpsError("failed-precondition", "A product has an invalid price.");
-            }
-
-            transaction.update(productRefs[index], { stock: stock - item.quantity });
+            subtotal += lineTotal;
             normalizedItems.push({
                 productId: item.productId,
                 name: product.name,
@@ -71,17 +170,22 @@ exports.createOrder = onCall({ region: "us-central1" }, async (request) => {
                 color: item.color,
                 quantity: item.quantity,
                 unitPrice: price,
-                lineTotal: price * item.quantity
+                lineTotal
             });
-            subtotal += price * item.quantity;
         }
 
         const shipping = subtotal >= 5000 ? 0 : 250;
         const finalTotal = subtotal + shipping;
+        if (!Number.isSafeInteger(finalTotal)) {
+            throw new HttpsError("failed-precondition", "The order total is invalid.");
+        }
+
         const orderRef = db.collection("orders").doc();
         const orderId = `GZ-${orderRef.id.slice(-8).toUpperCase()}`;
-        const customerId = request.auth?.uid || null;
-
+        for (const [productId, quantity] of productQuantities) {
+            const { product, ref } = products.get(productId);
+            transaction.update(ref, { stock: product.stock - quantity });
+        }
         transaction.set(orderRef, {
             orderId,
             customerId,
@@ -94,18 +198,33 @@ exports.createOrder = onCall({ region: "us-central1" }, async (request) => {
             status: "Pending",
             createdAt: FieldValue.serverTimestamp()
         });
-        transaction.set(idempotencyRef, { orderId, orderRef: orderRef.id, createdAt: FieldValue.serverTimestamp() });
+        transaction.set(idempotencyRef, {
+            orderId,
+            orderRef: orderRef.id,
+            customerId,
+            fingerprint,
+            createdAt: FieldValue.serverTimestamp()
+        });
 
-        return { orderId, idempotencyKey };
+        return { orderId };
     });
 });
 
 exports.updateOrderStatus = onCall({ region: "us-central1" }, async (request) => {
-    if (!request.auth?.token?.admin) throw new HttpsError("permission-denied", "Administrator access required.");
-    const { orderId, status } = request.data || {};
-    if (typeof orderId !== "string" || !validStatuses.has(status)) {
-        throw new HttpsError("invalid-argument", "Invalid order update.");
+    if (request.auth?.token?.admin !== true) {
+        throw new HttpsError("permission-denied", "Administrator access required.");
     }
-    await db.collection("orders").doc(orderId).update({ status });
+    const { orderId, status } = request.data || {};
+    if (typeof orderId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(orderId)
+        || !validStatuses.has(status)) {
+        invalidArgument("Invalid order update.");
+    }
+
+    const orderRef = db.collection("orders").doc(orderId);
+    await db.runTransaction(async (transaction) => {
+        const order = await transaction.get(orderRef);
+        if (!order.exists) throw new HttpsError("not-found", "Order not found.");
+        transaction.update(orderRef, { status });
+    });
     return { success: true };
 });

@@ -10,12 +10,30 @@
   },
   "hosting": {
     "public": ".",
-    "ignore": ["firebase.json", "firestore.rules", "storage.rules", "functions/**", "node_modules/**"],
+    "ignore": [
+      "firebase.json",
+      "firestore.rules",
+      "storage.rules",
+      "functions/**",
+      "scripts/**",
+      ".git/**",
+      ".firebaserc",
+      ".gitignore",
+      ".env*",
+      "*.log",
+      "node_modules/**",
+      "package*.json"
+    ],
     "rewrites": [
       { "source": "/shop", "destination": "/shop.html" },
       { "source": "/cart", "destination": "/cart.html" },
       { "source": "/checkout", "destination": "/checkout.html" },
       { "source": "**", "destination": "/404.html" }
     ]
+  },
+  "emulators": {
+    "firestore": { "port": 8080 },
+    "storage": { "port": 9199 },
+    "ui": { "enabled": false }
   }
 }
