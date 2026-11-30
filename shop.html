@@ -11,8 +11,8 @@
 </head>
 <body>
     <div class="announcement">New drop live <span>•</span> Free shipping over Rs. 5,000</div>
-    <nav class="main-navbar">
-        <a class="brand" href="./index.html"><img src="./logo.jpg.jpeg" alt="Gen Z Store"></a>
+    <nav class="main-navbar" aria-label="Main navigation">
+        <a class="brand" href="./index.html" aria-label="Gen Z Store home"><img src="./logo.jpg.jpeg" alt="Gen Z Store"></a>
         <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="navLinks">Menu</button>
         <div class="nav-links" id="navLinks">
             <a href="./index.html">Home</a><a href="./shop.html">Shop</a>
@@ -23,12 +23,30 @@
     <main>
         <section class="products-section">
             <div class="section-heading"><div><p class="eyebrow">The collection</p><h2 id="shopTitle">Shop all</h2></div></div>
-            <div class="shop-toolbar">
-                <input id="shopSearch" type="search" placeholder="Search products">
-                <select id="categoryFilter"><option value="">All categories</option><option>Hoodies</option><option>T-Shirts</option><option>Trousers</option></select>
-                <select id="sizeFilter"><option value="">All sizes</option><option>S</option><option>M</option><option>L</option><option>XL</option><option>XXL</option></select>
-                <select id="sortFilter"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="newest">Newest</option></select>
+            <div class="shop-toolbar" aria-label="Product filters">
+                <label class="shop-search">Search products
+                    <input id="shopSearch" type="search" placeholder="Try “hoodie”" autocomplete="off">
+                </label>
+                <label>Category
+                    <select id="categoryFilter"><option value="">All categories</option><option value="Hoodies">Hoodies</option><option value="T-Shirts">T-Shirts</option><option value="Trousers">Trousers</option></select>
+                </label>
+                <label>Size
+                    <select id="sizeFilter"><option value="">All sizes</option></select>
+                </label>
+                <label>Sort by
+                    <select id="sortFilter"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="newest">Newest</option></select>
+                </label>
+                <fieldset class="price-filter">
+                    <legend>Price range (Rs.)</legend>
+                    <label class="sr-only" for="minPrice">Minimum price</label>
+                    <input id="minPrice" type="number" min="0" inputmode="numeric" placeholder="Min">
+                    <span aria-hidden="true">–</span>
+                    <label class="sr-only" for="maxPrice">Maximum price</label>
+                    <input id="maxPrice" type="number" min="0" inputmode="numeric" placeholder="Max">
+                </fieldset>
+                <button id="clearFilters" class="clear-filters" type="button">Clear filters</button>
             </div>
+            <p class="results-count" id="resultsCount" aria-live="polite"></p>
             <div class="product-grid" id="catalogGrid" aria-live="polite"></div>
         </section>
     </main>
@@ -42,26 +60,67 @@
         const category = document.querySelector("#categoryFilter");
         const size = document.querySelector("#sizeFilter");
         const sort = document.querySelector("#sortFilter");
+        const minPrice = document.querySelector("#minPrice");
+        const maxPrice = document.querySelector("#maxPrice");
 
         search.value = params.get("q") || "";
         category.value = params.get("category") || "";
 
-        function renderCatalog() {
-            let result = window.GenZCatalog.filter((product) => product.status === "active");
-            const term = search.value.trim().toLowerCase();
-            if (term) result = result.filter((product) => `${product.name} ${product.description} ${product.category}`.toLowerCase().includes(term));
-            if (category.value) result = result.filter((product) => product.category === category.value);
-            if (size.value) result = result.filter((product) => product.sizes.includes(size.value));
-
-            if (sort.value === "price-low") result.sort((a,b) => a.discountPrice - b.discountPrice);
-            if (sort.value === "price-high") result.sort((a,b) => b.discountPrice - a.discountPrice);
-            if (sort.value === "featured") result.sort((a,b) => Number(b.featured) - Number(a.featured));
-
-            document.querySelector("#shopTitle").textContent = category.value || (term ? "Search results" : "Shop all");
-            grid.innerHTML = result.length ? result.map(productCard).join("") : '<div class="catalog-empty"><h3>No products found</h3><p>Try another category or search term.</p></div>';
+        function newestValue(product) {
+            const createdAt = product.createdAt;
+            const timestamp = createdAt && typeof createdAt.toMillis === "function"
+                ? createdAt.toMillis()
+                : Date.parse(createdAt || "");
+            if (Number.isFinite(timestamp)) return timestamp;
+            const idNumber = Number(String(product.id).match(/\d+$/)?.[0] || 0);
+            return idNumber;
         }
 
-        [search, category, size, sort].forEach((control) => control.addEventListener("input", renderCatalog));
+        function updateSizeOptions(products) {
+            const selected = size.value;
+            const availableSizes = [...new Set(products.flatMap((product) => product.sizes || []))].sort();
+            size.innerHTML = '<option value="">All sizes</option>' +
+                availableSizes.map((value) => `<option value="${value}">${value}</option>`).join("");
+            size.value = availableSizes.includes(selected) ? selected : "";
+        }
+
+        function renderCatalog() {
+            const allProducts = window.GenZCatalog.filter((product) => product.status === "active");
+            updateSizeOptions(allProducts);
+            let result = allProducts.slice();
+            const term = search.value.trim().toLowerCase();
+            if (term) result = result.filter((product) => `${product.name} ${product.description || ""} ${product.category}`.toLowerCase().includes(term));
+            if (category.value) result = result.filter((product) => product.category === category.value);
+            if (size.value) result = result.filter((product) => (product.sizes || []).includes(size.value));
+            const minimum = minPrice.value === "" ? null : Number(minPrice.value);
+            const maximum = maxPrice.value === "" ? null : Number(maxPrice.value);
+            if (minimum !== null) result = result.filter((product) => Number(product.discountPrice) >= minimum);
+            if (maximum !== null) result = result.filter((product) => Number(product.discountPrice) <= maximum);
+
+            if (sort.value === "price-low") result.sort((a, b) => Number(a.discountPrice) - Number(b.discountPrice));
+            if (sort.value === "price-high") result.sort((a, b) => Number(b.discountPrice) - Number(a.discountPrice));
+            if (sort.value === "newest") result.sort((a, b) => newestValue(b) - newestValue(a));
+            if (sort.value === "featured") result.sort((a, b) => Number(b.featured) - Number(a.featured));
+
+            document.querySelector("#shopTitle").textContent = category.value || (term ? "Search results" : "Shop all");
+            document.querySelector("#resultsCount").textContent = `${result.length} ${result.length === 1 ? "product" : "products"}`;
+            grid.innerHTML = result.length ? result.map(productCard).join("") : '<div class="catalog-empty"><h3>No products found</h3><p>Try adjusting your filters or search term.</p></div>';
+        }
+
+        [search, category, size, sort, minPrice, maxPrice].forEach((control) => {
+            control.addEventListener("input", renderCatalog);
+            control.addEventListener("change", renderCatalog);
+        });
+        document.querySelector("#clearFilters").addEventListener("click", () => {
+            search.value = "";
+            category.value = "";
+            size.value = "";
+            sort.value = "featured";
+            minPrice.value = "";
+            maxPrice.value = "";
+            renderCatalog();
+        });
+        window.addEventListener("gzs:catalog-ready", renderCatalog);
         renderCatalog();
     </script>
 </body>
