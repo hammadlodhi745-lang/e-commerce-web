@@ -1,4 +1,4 @@
-import { auth, functions } from "./firebase-config.js";
+import { auth, functions, assertFirebaseWriteAccess } from "./firebase-config.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-functions.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
 
@@ -53,6 +53,7 @@ if (!cart.length) {
         if (!idempotencyKey) idempotencyKey = crypto.randomUUID();
 
         try {
+            assertFirebaseWriteAccess();
             const createOrder = httpsCallable(functions, "createOrder");
             sessionStorage.setItem("gzs_order_key", JSON.stringify({ fingerprint, key: idempotencyKey }));
             const result = await createOrder({ ...orderRequest, idempotencyKey });
@@ -63,7 +64,14 @@ if (!cart.length) {
             layout.querySelector("#confirmationName").textContent = `Thank you, ${customer.fullName}.`;
             layout.querySelector("#confirmationOrderId").textContent = result.data.orderId;
         } catch (requestError) {
-            error.textContent = requestError.message || "Could not place the order. Please try again.";
+            console.error("[checkout] Order creation failed", {
+                code: typeof requestError.code === "string" ? requestError.code : "unknown"
+            });
+            error.textContent = requestError.code === "firebase/writes-disabled"
+                ? "Checkout is disabled until this preview is connected to its staging Firebase project."
+                : requestError.code === "functions/failed-precondition"
+                ? "A product's availability or price changed. Review your bag and try again."
+                : "We could not place your order. Please try again or contact support.";
             button.disabled = false;
             button.textContent = "Place order";
         }

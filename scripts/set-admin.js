@@ -12,5 +12,5 @@ initializeApp({ credential: applicationDefault(), projectId: "my-gen-z-store" })
 (async () => {
     const user = await getAuth().getUserByEmail(email);
     await getAuth().setCustomUserClaims(user.uid, { admin: true });
-    console.log(`Admin access enabled for ${email}. The user must log out and log in again.`);
+    console.log("Admin access enabled. The user must log out and log in again.");
 })();

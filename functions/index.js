@@ -1,13 +1,20 @@
 const { createHash } = require("node:crypto");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const logger = require("firebase-functions/logger");
 const { initializeApp, getApps } = require("firebase-admin/app");
-const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 
 if (!getApps().length) initializeApp();
 const db = getFirestore();
 
 const validStatuses = new Set(["Pending", "Confirmed", "Processing", "Shipped", "Delivered", "Cancelled"]);
 const maxQuantityPerProduct = 20;
+const newsletterWindowMs = 60 * 60 * 1000;
+const newsletterMaxAttemptsPerWindow = 5;
+
+function hashValue(value) {
+    return createHash("sha256").update(value).digest("hex");
+}
 
 function invalidArgument(message) {
     throw new HttpsError("invalid-argument", message);
@@ -90,7 +97,7 @@ function fingerprintOrder(customer, items, paymentMethod) {
     return createHash("sha256").update(canonical).digest("hex");
 }
 
-exports.createOrder = onCall({ region: "us-central1" }, async (request) => {
+async function createOrderHandler(request) {
     if (!request.data || typeof request.data !== "object" || Array.isArray(request.data)) {
         invalidArgument("Order data is required.");
     }
@@ -208,6 +215,88 @@ exports.createOrder = onCall({ region: "us-central1" }, async (request) => {
 
         return { orderId };
     });
+}
+
+exports.createOrder = onCall({ region: "us-central1" }, async (request) => {
+    try {
+        return await createOrderHandler(request);
+    } catch (error) {
+        if (error.code !== "invalid-argument") {
+            logger.error("Order creation failed.", {
+                errorCode: typeof error.code === "string" ? error.code : "internal"
+            });
+        }
+        throw error;
+    }
+});
+
+exports.subscribeNewsletter = onCall({ region: "us-central1" }, async (request) => {
+    try {
+        const data = request.data;
+        if (!data || typeof data !== "object" || Array.isArray(data)) {
+            invalidArgument("A valid email address is required.");
+        }
+        if (typeof data.website === "string" && data.website.trim()) {
+            invalidArgument("Unable to process this subscription.");
+        }
+
+        const email = typeof data.email === "string" ? data.email.trim().toLowerCase() : "";
+        if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            invalidArgument("Enter a valid email address.");
+        }
+
+        const requestIp = request.rawRequest?.ip || request.rawRequest?.socket?.remoteAddress;
+        const ipAddress = requestIp || (process.env.FUNCTIONS_EMULATOR === "true" ? "local-emulator" : undefined);
+        if (typeof ipAddress !== "string" || !ipAddress) {
+            throw new HttpsError("unavailable", "Newsletter signup is temporarily unavailable.");
+        }
+
+        const emailHash = hashValue(email);
+        const ipHash = hashValue(ipAddress);
+        const subscriptionRef = db.collection("newsletterSubscriptions").doc(emailHash);
+        const rateLimitRef = db.collection("newsletterRateLimits").doc(ipHash);
+
+        const result = await db.runTransaction(async (transaction) => {
+            const [subscription, rateLimit] = await Promise.all([
+                transaction.get(subscriptionRef),
+                transaction.get(rateLimitRef)
+            ]);
+            const now = Date.now();
+            const previous = rateLimit.exists ? rateLimit.data() : {};
+            const windowStartedAt = Number(previous.windowStartedAt);
+            const withinWindow = Number.isFinite(windowStartedAt) && now - windowStartedAt < newsletterWindowMs;
+            const start = withinWindow ? windowStartedAt : now;
+            const attempts = withinWindow ? Number(previous.attempts || 0) : 0;
+
+            if (attempts >= newsletterMaxAttemptsPerWindow) {
+                throw new HttpsError("resource-exhausted", "Too many signup attempts. Please try again later.");
+            }
+
+            transaction.set(rateLimitRef, {
+                attempts: attempts + 1,
+                windowStartedAt: start,
+                expiresAt: Timestamp.fromMillis(start + 24 * newsletterWindowMs)
+            });
+
+            if (subscription.exists) return { alreadySubscribed: true };
+
+            transaction.create(subscriptionRef, {
+                email,
+                subscribedAt: FieldValue.serverTimestamp(),
+                source: "website"
+            });
+            return { alreadySubscribed: false };
+        });
+
+        return result;
+    } catch (error) {
+        if (error.code !== "invalid-argument" && error.code !== "resource-exhausted") {
+            logger.error("Newsletter subscription failed.", {
+                errorCode: typeof error.code === "string" ? error.code : "internal"
+            });
+        }
+        throw error;
+    }
 });
 
 exports.updateOrderStatus = onCall({ region: "us-central1" }, async (request) => {

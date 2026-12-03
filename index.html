@@ -136,11 +136,18 @@
                 <p class="eyebrow">Members get more</p>
                 <h2>Join the drop list.</h2>
             </div>
-            <form id="newsletterForm">
-                <label class="sr-only" for="newsletterEmail">Email address</label>
-                <input id="newsletterEmail" type="email" placeholder="Email address" required>
-                <button type="submit">Subscribe</button>
-            </form>
+            <div class="newsletter-signup">
+                <form id="newsletterForm">
+                    <label class="sr-only" for="newsletterEmail">Email address</label>
+                    <input id="newsletterEmail" name="email" type="email" placeholder="Email address" autocomplete="email"
+                        maxlength="254" aria-describedby="newsletterStatus" required>
+                    <label class="newsletter-honeypot" aria-hidden="true">Leave this field empty
+                        <input type="text" name="website" tabindex="-1" autocomplete="off">
+                    </label>
+                    <button id="newsletterSubmit" type="submit">Subscribe</button>
+                </form>
+                <p class="newsletter-status" id="newsletterStatus" role="status" aria-live="polite"></p>
+            </div>
         </section>
     </main>
 
@@ -155,7 +162,12 @@
                     href="./shop.html?category=Trousers">Trousers</a>
             </div>
             <div>
-                <h3>Help</h3><a href="#">Shipping</a><a href="#">Returns</a><a href="#">Contact</a>
+                <h3>Help &amp; policies</h3>
+                <a href="./shipping-policy.html">Shipping Policy</a>
+                <a href="./returns-policy.html">Returns &amp; Refunds</a>
+                <a href="./contact.html">Contact Us</a>
+                <a href="./privacy-policy.html">Privacy Policy</a>
+                <a href="./terms.html">Terms &amp; Conditions</a>
             </div>
         </div>
         <div class="footer-bottom">
@@ -173,6 +185,7 @@
     <script src="./catalog.js"></script>
     <script type="module" src="./catalog-firestore.js"></script>
     <script src="./script.js"></script>
+    <script type="module" src="./newsletter.js"></script>
 </body>
 
 </html>

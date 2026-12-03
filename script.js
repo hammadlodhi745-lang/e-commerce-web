@@ -197,8 +197,3 @@ document.querySelector("#homeSearch")?.addEventListener("submit", (event) => {
     const term = document.querySelector("#searchInput").value.trim();
     window.location.href = `./shop.html?q=${encodeURIComponent(term)}`;
 });
-
-document.querySelector("#newsletterForm")?.addEventListener("submit", (event) => {
-    event.preventDefault();
-    notify("Newsletter sign-ups are not connected yet.", "error");
-});

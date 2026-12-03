@@ -1,4 +1,4 @@
-import { auth } from "./firebase-config.js";
+import { auth, assertFirebaseWriteAccess } from "./firebase-config.js";
 import {
     createUserWithEmailAndPassword,
     signInWithEmailAndPassword,
@@ -35,6 +35,7 @@ document.querySelector("#authForm").addEventListener("submit", async (event) => 
     const password = document.querySelector("#password").value;
     try {
         if (mode === "signup") {
+            assertFirebaseWriteAccess();
             const credential = await createUserWithEmailAndPassword(auth, email, password);
             const fullName = document.querySelector("#fullName").value.trim();
             await updateProfile(credential.user, { displayName: fullName });
@@ -65,6 +66,7 @@ document.querySelector("#forgotPassword").addEventListener("click", async () => 
         return;
     }
     try {
+        assertFirebaseWriteAccess();
         await sendPasswordResetEmail(auth, email);
         message.textContent = "Password reset email sent.";
     } catch (error) {

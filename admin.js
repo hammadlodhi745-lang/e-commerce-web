@@ -1,6 +1,6 @@
 import { auth } from "./firebase-config.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js";
-import { db, functions } from "./firebase-config.js";
+import { db, functions, assertFirebaseWriteAccess, firebaseWritesEnabled } from "./firebase-config.js";
 import { httpsCallable } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-functions.js";
 import { collection, getDocs } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
@@ -21,6 +21,7 @@ onAuthStateChanged(auth, async (user) => {
             <section class="admin-main"><p class="eyebrow">Store overview</p><h1>Dashboard</h1><div class="stats-grid" id="statsGrid"></div><h2 style="margin-top:35px">Orders</h2><p id="adminFeedback" role="status" aria-live="polite"></p><table class="admin-table"><thead><tr><th>Order ID</th><th>Customer</th><th>Total</th><th>Status</th><th>Date</th></tr></thead><tbody id="orderRows"></tbody></table></section>
         </div>`;
 
+    try {
     const [productsSnap, ordersSnap] = await Promise.all([getDocs(collection(db, "products")), getDocs(collection(db, "orders"))]);
     const orders = ordersSnap.docs.map((item) => ({ id: item.id, ...item.data() }));
     const delivered = orders.filter((order) => order.status === "Delivered").length;
@@ -35,6 +36,10 @@ onAuthStateChanged(auth, async (user) => {
 
     const statuses = ["Pending", "Confirmed", "Processing", "Shipped", "Delivered", "Cancelled"];
     const orderRows = document.querySelector("#orderRows");
+    if (!firebaseWritesEnabled) {
+        document.querySelector("#adminFeedback").textContent =
+            "Order updates are disabled until this preview is connected to its staging Firebase project.";
+    }
     const updateOrderStatus = httpsCallable(functions, "updateOrderStatus");
     orders.forEach((order) => {
         const row = document.createElement("tr");
@@ -55,16 +60,21 @@ onAuthStateChanged(auth, async (user) => {
             statusSelect.append(option);
         });
         statusSelect.value = statuses.includes(order.status) ? order.status : "";
+        statusSelect.disabled = !firebaseWritesEnabled;
         let savedStatus = statusSelect.value;
         statusSelect.addEventListener("change", async () => {
             const feedback = document.querySelector("#adminFeedback");
             try {
+                assertFirebaseWriteAccess();
                 await updateOrderStatus({ orderId: statusSelect.dataset.orderId, status: statusSelect.value });
                 savedStatus = statusSelect.value;
                 feedback.textContent = "";
             } catch (error) {
                 statusSelect.value = savedStatus;
-                feedback.textContent = `Unable to update order status: ${error.message}`;
+                console.error("[admin] Order status update failed", {
+                    code: typeof error.code === "string" ? error.code : "unknown"
+                });
+                feedback.textContent = "Unable to update order status. Please try again.";
             }
         });
         statusCell.append(statusSelect);
@@ -73,4 +83,11 @@ onAuthStateChanged(auth, async (user) => {
         row.append(orderIdCell, customerCell, totalCell, statusCell, dateCell);
         orderRows.append(row);
     });
+    } catch (error) {
+        console.error("[admin] Dashboard data could not be loaded", {
+            code: typeof error.code === "string" ? error.code : "unknown"
+        });
+        document.querySelector("#adminFeedback").textContent =
+            "Dashboard data could not be loaded. Please try again later.";
+    }
 });
